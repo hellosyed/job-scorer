@@ -1,0 +1,15 @@
+__pycache__/
+.venv/
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+dist/
+.local/
+
+# Keep real resumes and results out of the repository.
+/*resume*
+/*cv.*
+/*.pdf
+/*.docx
+/listings*.json
+/results*
