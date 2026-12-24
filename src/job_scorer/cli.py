@@ -50,7 +50,7 @@ def _positive(text: str) -> int:
     return int(text)
 
 
-def _parser() -> argparse.ArgumentParser:  # fmt: skip
+def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="job-scorer", description="Scores remote infrastructure job listings against your resume."
     )
@@ -148,7 +148,7 @@ def _parser() -> argparse.ArgumentParser:  # fmt: skip
     )
 
     commands.add_parser("clear-cache", help="delete cached listings and results")
-    return parser  # fmt: skip
+    return parser
 
 
 def _read_resume(path: Path) -> str:
