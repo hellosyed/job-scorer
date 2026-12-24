@@ -10,9 +10,10 @@ from pathlib import Path
 
 from job_scorer import __version__, evaluation
 from job_scorer.cache import Cache, default_dir
+from job_scorer.claude_cli import ClaudeCli
 from job_scorer.fake import FakeModel
 from job_scorer.listings import INFRA_TITLES, JobApi, Listing, ListingError, from_file
-from job_scorer.model import Claude, Model
+from job_scorer.model import Claude, Model, ModelError
 from job_scorer.prices import (
     DEFAULT_MODEL,
     PRICES,
@@ -70,8 +71,20 @@ def _parser() -> argparse.ArgumentParser:
         "--dry-run", action="store_true", help="show the estimated cost and stop, without calling the model"
     )
     group.add_argument("--yes", action="store_true", help="don't ask before spending")
-    group.add_argument(
-        "--fake", action="store_true", help="use a free stand-in for the model, to try the tool"
+    provider = group.add_mutually_exclusive_group()
+    provider.add_argument(
+        "--provider",
+        choices=["api", "claude-cli"],
+        default="api",
+        help="api: the Claude API, billed per token. claude-cli: your Claude plan, through the Claude Code "
+        "command that you are logged in to (default: %(default)s)",
+    )
+    provider.add_argument(
+        "--fake",
+        action="store_const",
+        dest="provider",
+        const="fake",
+        help="use a free stand-in for the model, to try the tool",
     )
     group.add_argument("--model", choices=sorted(PRICES), default=DEFAULT_MODEL, help="default: %(default)s")
     group.add_argument(
@@ -188,6 +201,7 @@ def _say(message: str) -> None:
 def _confirm(args: argparse.Namespace, estimate: Estimate) -> bool:
     """Shows the estimate. Returns whether to go on."""
     new = estimate.listings - estimate.cached
+    plan = args.provider == "claude-cli"
     _say(
         f"{estimate.listings} listings, {estimate.cached} of them in the cache.\n"
         f"Estimated cost of the other {new} with {args.model}: about {dollars(estimate.typical)}, "
@@ -195,6 +209,8 @@ def _confirm(args: argparse.Namespace, estimate: Estimate) -> bool:
         f"Hard cap: {dollars(args.max_cost)}. "
         f"Prices as of {PRICES_CHECKED}, see {PRICES_URL}"
     )
+    if plan:
+        _say("With claude-cli these amounts are what the API would charge. They measure plan use, roughly.")
     if (date.today() - PRICES_CHECKED).days > PRICES_STALE_AFTER_DAYS:
         _say("These prices are old. If they went up, the cap no longer holds. Check them first.")
     if estimate.worst > args.max_cost:
@@ -202,26 +218,31 @@ def _confirm(args: argparse.Namespace, estimate: Estimate) -> bool:
     if args.dry_run:
         _say("Dry run: the model was not called.")
         return False
-    if args.fake or args.yes or new == 0:
+    if args.provider == "fake" or args.yes or new == 0:
         return True
     if not sys.stdin.isatty():
-        raise UsageError("add --yes to spend money without being asked")
-    _say(
-        "This sends your resume and the listings to the Claude API. "
-        f"Spend up to {dollars(args.max_cost)}? [y/N]"
-    )
+        raise UsageError("add --yes to go on without being asked")
+    if plan:
+        _say("This sends your resume and the listings to Claude and uses your plan's limits. Go on? [y/N]")
+    else:
+        _say(
+            "This sends your resume and the listings to the Claude API. "
+            f"Spend up to {dollars(args.max_cost)}? [y/N]"
+        )
     if input().strip().lower() not in {"y", "yes"}:
-        _say("Nothing was spent.")
+        _say("Nothing was sent.")
         return False
     return True
 
 
 def _settings(args: argparse.Namespace) -> Settings:
-    return Settings(args.model, args.effort, args.max_output_tokens)
+    return Settings(args.model, args.effort, args.max_output_tokens, args.provider)
 
 
 def _model(args: argparse.Namespace) -> Model:
-    return FakeModel() if args.fake else Claude()
+    if args.provider == "fake":
+        return FakeModel()
+    return ClaudeCli() if args.provider == "claude-cli" else Claude()
 
 
 def _progress(result: Result) -> None:
@@ -233,7 +254,7 @@ def _score(args: argparse.Namespace) -> int:
     directory = default_dir()
     # Results of the fake model must never be taken for real ones.
     cache = Cache(directory, enabled=not args.no_cache)
-    result_cache = Cache(directory, enabled=not args.no_cache and not args.fake)
+    result_cache = Cache(directory, enabled=not args.no_cache and args.provider != "fake")
     listings = _find_listings(args, cache)
     if not listings:
         _say("No listings match.")
@@ -250,7 +271,7 @@ def _score(args: argparse.Namespace) -> int:
         return OK
     budget = Budget(args.max_cost)
     results = scorer.run(listings, _model(args), budget, _progress)
-    report = FORMATS[args.format](ranked(results), budget.spent, budget.cap, args.fake)
+    report = FORMATS[args.format](ranked(results), budget.spent, budget.cap, args.provider)
     if args.output:
         _write_private(args.output, report)
         _say(f"Wrote {args.output}. Cost: {dollars(budget.spent)}.")
@@ -277,7 +298,7 @@ def _eval(args: argparse.Namespace) -> int:
         print(f"{'ok  ' if check.passed else 'FAIL'}  {check.name} ({check.detail})")
     passed = sum(check.passed for check in outcome.checks)
     print(f"{passed} of {len(outcome.checks)} checks passed. Cost: {dollars(budget.spent)}.")
-    if args.fake:
+    if args.provider == "fake":
         print("This was the fake model, which is expected to fail some checks. It says nothing about Claude.")
         return OK if all(result.score for result in outcome.results) else INCOMPLETE
     return OK if outcome.passed else INCOMPLETE
@@ -293,7 +314,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         Cache(default_dir()).clear()
         _say("The cache is empty.")
         return OK
-    except (UsageError, ListingError) as error:
+    except (UsageError, ListingError, ModelError) as error:
         _say(f"job-scorer: {error}")
         return USAGE
     except KeyboardInterrupt:

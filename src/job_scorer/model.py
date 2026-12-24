@@ -51,7 +51,10 @@ class Model(Protocol):
     def complete(self, request: Request) -> Answer: ...
 
 
-SIGN_IN = "No working Claude API credentials. Run `ant auth login`, or set ANTHROPIC_API_KEY."
+SIGN_IN = (
+    "No working Claude API credentials. Run `ant auth login`, set ANTHROPIC_API_KEY, "
+    "or use your Claude plan with --provider claude-cli."
+)
 OVERLOADED = 529
 ATTEMPTS = 3
 

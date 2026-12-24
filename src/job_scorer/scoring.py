@@ -32,6 +32,7 @@ class Settings:
     model: str
     effort: Effort
     max_output_tokens: int
+    provider: str = "api"
 
 
 @dataclass(frozen=True)
@@ -102,6 +103,7 @@ class Scorer:
     def _cache_key(self, listing: Listing) -> str:
         """Everything that can change the answer. The parts are hashed, so none ends up in a file name."""
         parts = [
+            self.settings.provider,
             self.settings.model,
             self.settings.effort,
             SYSTEM,

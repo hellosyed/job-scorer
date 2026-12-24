@@ -9,7 +9,11 @@ from decimal import Decimal
 from job_scorer.prices import dollars
 from job_scorer.scoring import WEIGHTS, Result, as_dict
 
-FAKE_NOTE = "Made by the fake model, which only matches words. No money was spent, and costs are simulated."
+NOTES = {
+    "api": "",
+    "claude-cli": "Ran on your Claude plan through Claude Code. The cost is what the API would have charged.",
+    "fake": "Made by the fake model, which only matches words. No money was spent, and costs are simulated.",
+}
 _REMOTE = {
     "remote": "remote",
     "restricted": "remote, with limits on place or time zone",
@@ -30,7 +34,7 @@ def _facts(result: Result) -> str:
     return " | ".join(part for part in (listing.location, remote, listing.salary, source) if part)
 
 
-def as_text(results: Sequence[Result], spent: Decimal, cap: Decimal, fake: bool) -> str:
+def as_text(results: Sequence[Result], spent: Decimal, cap: Decimal, provider: str) -> str:
     lines: list[str] = []
 
     def add(text: str, indent: int = 6) -> None:
@@ -65,8 +69,8 @@ def as_text(results: Sequence[Result], spent: Decimal, cap: Decimal, fake: bool)
             add(f"gap ({gap.importance}): {gap.requirement.rstrip('.')}{mark}. {gap.note}")
         lines.append("")
     lines.append(_footer(results, spent, cap))
-    if fake:
-        lines.append(FAKE_NOTE)
+    if NOTES[provider]:
+        lines.append(NOTES[provider])
     return "\n".join(lines) + "\n"
 
 
@@ -84,10 +88,10 @@ def _escape(text: str) -> str:
     return re.sub(r"([\\`*_{}\[\]<>|#!~])", r"\\\1", text)
 
 
-def as_markdown(results: Sequence[Result], spent: Decimal, cap: Decimal, fake: bool) -> str:
+def as_markdown(results: Sequence[Result], spent: Decimal, cap: Decimal, provider: str) -> str:
     lines = ["# Job scores", ""]
-    if fake:
-        lines += [f"**{FAKE_NOTE}**", ""]
+    if NOTES[provider]:
+        lines += [f"**{NOTES[provider]}**", ""]
     lines += [_footer(results, spent, cap), "", "| Score | Listing | Remote |", "| ---: | --- | --- |"]
     for result in results:
         score = result.score
@@ -115,9 +119,9 @@ def as_markdown(results: Sequence[Result], spent: Decimal, cap: Decimal, fake: b
     return "\n".join(lines) + "\n"
 
 
-def as_json(results: Sequence[Result], spent: Decimal, cap: Decimal, fake: bool) -> str:
+def as_json(results: Sequence[Result], spent: Decimal, cap: Decimal, provider: str) -> str:
     report = {
-        "fake_model": fake,
+        "provider": provider,
         "cost_usd": str(spent),
         "cap_usd": str(cap),
         "results": [as_dict(result) for result in results],

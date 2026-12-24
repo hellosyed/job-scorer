@@ -98,7 +98,7 @@ def test_json_report_file(tmp_path: Path) -> None:
     path.touch(mode=0o644)
     assert cli.main([*SCORE, "--fake", "--format", "json", "--output", str(path)]) == 0
     report = json.loads(path.read_text())
-    assert report["fake_model"] is True
+    assert report["provider"] == "fake"
     assert [result["score"] for result in report["results"]] == [100, 75, 25, 0]
     assert path.stat().st_mode & 0o077 == 0
 
@@ -111,7 +111,7 @@ def test_markdown_report_escapes_the_listing() -> None:
         [Result(listing, check(assessment(), RESUME, listing)), Result(listing, problem="Not scored: down")],
         Decimal(0),
         Decimal(1),
-        fake=True,
+        provider="fake",
     )
     assert r"SRE \[x\](http://e.example) \<img\>\|" in report
     assert "<https://a.example/>" in report
