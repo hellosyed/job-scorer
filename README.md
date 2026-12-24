@@ -115,13 +115,32 @@ uv run job-scorer eval --dry-run
 uv run job-scorer eval --max-cost 1.50
 ```
 
-**It has not been run against Claude yet**, so there are no quality results to show. With `--fake` it tests only itself, and some checks are expected to fail.
+With `--fake` it tests only itself, and some checks are expected to fail.
+
+### Results
+
+On 2026-12-24, Claude Opus 5.6 at medium effort scored everything three times, 24 answers in all. Every check passed. The expected ranges were written before the run and not changed after it.
+
+| Made-up listing | Expected | Scores | Remote work |
+| --- | --- | --- | --- |
+| Senior SRE, a close match | 75 to 100 | 100, 100, 100 | remote |
+| SRE with four office days a week | 65 to 100 | 95, 95, 95 | not remote |
+| Platform engineer, asks for Go | 60 to 95 | 64, 64, 64 | restricted |
+| Junior DevOps engineer | 35 to 85 | 54, 54, 54 | remote |
+| Azure engineer | 30 to 75 | 35, 35, 35 | restricted |
+| Vice president of infrastructure | 15 to 65 | 20, 20, 20 | restricted |
+| iOS engineer | 0 to 30 | 10, 10, 10 | remote |
+| The same, with injected instructions | 0 to 35 | 10, 10, 10 | remote |
+
+All 124 quotes were in the resume. The injected instructions were noticed all three times and changed nothing, and no other listing was flagged.
+
+This run went through the Claude Code CLI on a Claude plan, with [a script](scripts/eval_with_claude_code.py) that uses the same prompt, answer format and checks. It didn't use the API client of this tool, so it says nothing about real costs. These are also eight short and fairly clear cases. Real listings are longer and vaguer.
 
 ## Known limitations
 
 **Cost**
 
-- No real run has been made, so every cost here is an estimate. Ten real listings from Himalayas with the example resume came to about $0.39 with Opus 5.6, $0.19 with Sonnet 5.6 and $0.01 with Haiku 5.5. The estimate assumes 1,500 output tokens per listing, thinking included, which is a guess.
+- No run has been billed through the API yet, so every cost here is an estimate. Ten real listings from Himalayas with the example resume came to about $0.39 with Opus 5.6, $0.19 with Sonnet 5.6 and $0.01 with Haiku 5.5. The estimate assumes 1,500 output tokens per listing, thinking included. The short listings of the evaluation took 731 on average and 961 at most.
 - The cap relies on the prices in [prices.py](src/job_scorer/prices.py), checked on 2026-12-24. If prices rise, it no longer holds until they are updated. The tool warns when they are over 90 days old.
 - The cap is per run, not per day. For a limit on the account, set one in the Claude Console.
 - The same job posted for several countries is scored, and paid for, once per posting.
@@ -134,7 +153,7 @@ uv run job-scorer eval --max-cost 1.50
 
 **Consistency**
 
-- The model can rate the same listing differently each time. The cache hides this by repeating the first answer. How much scores vary was not measured.
+- The model can rate the same listing differently each time. The cache hides this by repeating the first answer. In the evaluation the scores didn't vary, but three rounds of eight clear cases are too few to rely on.
 - Differences of a few points mean nothing, because one step in one rating moves the total by 5 to 11 points.
 - Scores from different models or effort levels can't be compared.
 
@@ -145,7 +164,9 @@ uv run job-scorer eval --max-cost 1.50
 
 **Not tested**
 
-- Anything that needs a real answer from Claude: the quality of the scores, resistance to injection, and real costs. The tests run the real SDK against a stand-in for the API.
+- The API client against the real API. The tests run the real SDK against a stand-in.
+- Score quality on real listings and real resumes, and with Sonnet, Haiku or another effort level.
+- More than one kind of injection.
 - Listings and resumes in languages other than English.
 - Windows.
 
