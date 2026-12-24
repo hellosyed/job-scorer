@@ -18,6 +18,9 @@ from job_scorer.prompt import SYSTEM, schema
 TIMEOUT_SECONDS = 300
 # With one of these set, Claude Code would use an API key or a cloud account, and bill it.
 _BILLED_ELSEWHERE = ("ANTHROPIC_", "CLAUDE_CODE_USE_", "AWS_BEARER_TOKEN_BEDROCK")
+# The Claude app sets this one. Claude Code still puts the address of the login into the prompt, and has no
+# setting against that, so the README says so.
+_PERSONAL = ("CLAUDE_CODE_USER_EMAIL",)
 # Claude Code adds some text to the prompt, and stores it for an hour at twice the input price.
 _ADDED_TOKENS = 1500
 _HOUR_CACHE_FACTOR = 2
@@ -31,7 +34,7 @@ class ClaudeCli:
                 "Claude Code is not installed: https://code.claude.com/docs/en/setup", fatal=True
             )
         self._path = path
-        self._env = {k: v for k, v in os.environ.items() if not k.startswith(_BILLED_ELSEWHERE)}
+        self._env = {k: v for k, v in os.environ.items() if not k.startswith(_BILLED_ELSEWHERE + _PERSONAL)}
         self._check_login()
 
     def _check_login(self) -> None:
@@ -85,13 +88,21 @@ class ClaudeCli:
             result = None
         if not isinstance(result, dict):
             raise ModelError(f"Claude Code failed: {_short(done.stderr or done.stdout)}", fatal=True)
-        if result.get("is_error"):
-            # Such as a used-up plan limit or an expired login. The next listing would fail too.
-            raise ModelError(f"Claude Code failed: {_short(result.get('result'))}", fatal=True)
         output = result.get("structured_output")
-        stop = "end_turn" if output is not None else "schema_enforcement_failed"
         if result.get("stop_reason") == "refusal":
             stop = "refusal"
+        elif result.get("api_error") == "max_output_tokens":
+            stop = "max_tokens"
+        elif result.get("subtype") == "error_max_structured_output_retries":
+            stop = "schema_enforcement_failed"
+        elif result.get("is_error"):
+            # Such as a used-up plan limit or an expired login. The next listing would fail too.
+            # When Claude Code itself gives up, the reason is in "errors" and there is no "result".
+            reason = result.get("result") or " ".join(map(str, result.get("errors") or []))
+            raise ModelError(f"Claude Code failed: {_short(reason)}", fatal=True)
+        else:
+            stop = "end_turn" if output is not None else "schema_enforcement_failed"
+        # The usage covers all attempts that Claude Code made, which is right for the cost.
         return Answer(json.dumps(output), stop, _usage(result.get("usage") or {}))
 
 
@@ -106,4 +117,4 @@ def _usage(usage: dict[str, Any]) -> Usage:
 
 
 def _short(message: object) -> str:
-    return " ".join(str(message or "no message").split())[:300]
+    return " ".join(str(message or "it gave no reason").split())[:300]

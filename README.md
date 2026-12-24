@@ -112,6 +112,7 @@ This lowers the risk but doesn't remove it. Read a listing before you act on its
 
 - A real run sends your resume to Anthropic. Email addresses, phone numbers and links are removed first. **Your name, address and employers are not**, so take out what you don't want to send.
 - Claude Opus 5.6 [requires 30-day data retention](https://platform.claude.com/docs/en/models/opus-5-6/overview) for most organizations. See [how Anthropic's API keeps data](https://platform.claude.com/docs/en/manage-claude/api-and-data-retention).
+- With `--provider claude-cli`, **the email address of your Claude account is in the prompt anyway**. Claude Code adds it, along with facts such as your operating system, and has no documented setting against it. Your resume's own contact details are still removed.
 - With `--provider claude-cli`, the terms and privacy settings of your Claude account apply instead of those of the API.
 - Job APIs get your search and the country, never your resume.
 - Results quote your resume. They are cached in `~/.cache/job-scorer`, which only your user can read. `job-scorer clear-cache` deletes them, and `--no-cache` stores nothing.

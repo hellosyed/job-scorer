@@ -88,6 +88,41 @@ def test_resume_is_not_an_argument_and_tools_are_off(command: Command) -> None:
     assert call["files"] == []
 
 
+def test_email_address_is_not_passed_on(command: Command, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("CLAUDE_CODE_USER_EMAIL", "me@example.com")
+    ClaudeCli().complete(REQUEST)
+    assert "me@example.com" not in json.dumps(command.calls)
+
+
+@pytest.mark.parametrize(
+    ("fields", "message"),
+    [
+        ({"result": None, "errors": ["Reached the", "maximum"]}, "Reached the maximum"),
+        ({"result": ""}, "gave no reason"),
+    ],
+)
+def test_errors_say_why(command: Command, fields: dict[str, Any], message: str) -> None:
+    command.answer(is_error=True, **fields)
+    with pytest.raises(ModelError, match=message) as error:
+        ClaudeCli().complete(REQUEST)
+    assert error.value.fatal
+
+
+@pytest.mark.parametrize(
+    ("fields", "stop"),
+    [
+        ({"api_error": "max_output_tokens"}, "max_tokens"),
+        ({"subtype": "error_max_structured_output_retries"}, "schema_enforcement_failed"),
+        ({"stop_reason": "refusal"}, "refusal"),
+    ],
+)
+def test_one_bad_answer_does_not_stop_the_run(command: Command, fields: dict[str, Any], stop: str) -> None:
+    command.answer(is_error=True, **fields)
+    answer = ClaudeCli().complete(REQUEST)
+    assert answer.stop_reason == stop
+    assert answer.usage.output_tokens == 700  # and still counts
+
+
 def test_billed_credentials_are_not_passed_on(command: Command, monkeypatch: pytest.MonkeyPatch) -> None:
     names = {"ANTHROPIC_API_KEY", "ANTHROPIC_BASE_URL", "CLAUDE_CODE_USE_BEDROCK"}
     for name in names:
